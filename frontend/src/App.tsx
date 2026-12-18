@@ -874,8 +874,8 @@ useEffect(() => {
 
     try {
       const response = await fetch(
-        `/api/current/?latitude=${latitude}&longitude=${longitude}`
-      )
+  `https://weatherverse-django-api.onrender.com/api/current/?latitude=${latitude}&longitude=${longitude}`
+)
 
       const data: WeatherData & { error?: string } = await response.json()
 
@@ -970,8 +970,8 @@ useEffect(() => {
 
     try {
       const response = await fetch(
-        `/api/current/?city=${encodeURIComponent(query)}`
-      )
+  `https://weatherverse-django-api.onrender.com/api/current/?city=${encodeURIComponent(query)}`
+)
 
       const data = await response.json()
 
@@ -1119,8 +1119,8 @@ function useCurrentLocation() {
 
   try {
     const response = await fetch(
-      `/api/current/?city=${encodeURIComponent(query)}`
-    )
+  `https://weatherverse-django-api.onrender.com/api/current/?city=${encodeURIComponent(query)}`
+)
 
     const data = await response.json()
 
