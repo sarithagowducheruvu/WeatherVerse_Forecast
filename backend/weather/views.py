@@ -10,9 +10,7 @@ logger = logging.getLogger(__name__)
 from .services import (
     get_city_coordinates,
     get_location_name,
-    get_current_weather,
-    get_seven_day_forecast,
-    get_hourly_forecast,
+    get_weather_bundle,
     get_air_quality
 )
 
@@ -104,11 +102,11 @@ def current_weather(request):
             )
 
         # Fetch weather data
-        weather = get_current_weather(latitude, longitude)
+        weather_data = get_weather_bundle(latitude, longitude)
 
-        forecast = get_seven_day_forecast(latitude, longitude)
-
-        hourly = get_hourly_forecast(latitude, longitude)
+        weather = weather_data
+        forecast = weather_data
+        hourly = weather_data
 
         # Fetch AQI and UV Index data
         try:
