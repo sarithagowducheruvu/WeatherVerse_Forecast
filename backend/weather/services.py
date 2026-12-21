@@ -159,20 +159,29 @@ def get_air_quality(latitude, longitude):
 
     return response.json()
 
-def get_weather_bundle(latitude, longitude):
-    """Fetch current, daily and hourly weather in one API request."""
-    cache_key = f"weather_bundle_{latitude:.2f}_{longitude:.2f}"
 
+def get_weather_bundle(latitude, longitude):
+    """Fetch and cache current, daily and hourly weather."""
+
+    # Round coordinates to avoid duplicate requests
+    # caused by tiny GPS variations.
+    lat = round(latitude, 3)
+    lon = round(longitude, 3)
+
+    cache_key = f"weather_{lat}_{lon}"
+    stale_key = f"weather_stale_{lat}_{lon}"
+
+    # Return cached data if available.
     cached_data = cache.get(cache_key)
 
     if cached_data is not None:
         return cached_data
+
     url = "https://api.open-meteo.com/v1/forecast"
 
     params = {
-        "latitude": latitude,
-        "longitude": longitude,
-
+        "latitude": lat,
+        "longitude": lon,
         "current": (
             "temperature_2m,"
             "relative_humidity_2m,"
@@ -182,7 +191,6 @@ def get_weather_bundle(latitude, longitude):
             "weather_code,"
             "wind_speed_10m"
         ),
-
         "daily": (
             "weather_code,"
             "temperature_2m_max,"
@@ -193,7 +201,6 @@ def get_weather_bundle(latitude, longitude):
             "precipitation_sum,"
             "precipitation_probability_max"
         ),
-
         "hourly": (
             "temperature_2m,"
             "relative_humidity_2m,"
@@ -202,17 +209,35 @@ def get_weather_bundle(latitude, longitude):
             "weather_code,"
             "wind_speed_10m"
         ),
-
         "forecast_days": 7,
         "forecast_hours": 24,
         "timezone": "auto"
     }
 
-    response = requests.get(url, params=params, timeout=20)
-    response.raise_for_status()
+    try:
+        response = requests.get(
+            url,
+            params=params,
+            timeout=20
+        )
+        response.raise_for_status()
 
-    data = response.json()
+        weather_data = response.json()
 
-    cache.set(cache_key, data, timeout=600)
+        # Cache fresh data for 10 minutes.
+        cache.set(cache_key, weather_data, 600)
 
-    return data
+        # Keep a backup for up to 6 hours.
+        cache.set(stale_key, weather_data, 21600)
+
+        return weather_data
+
+    except requests.RequestException:
+        # If the API is unavailable or rate-limited,
+        # use previously successful weather data.
+        stale_data = cache.get(stale_key)
+
+        if stale_data is not None:
+            return stale_data
+
+        raise
