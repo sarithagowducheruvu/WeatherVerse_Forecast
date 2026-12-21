@@ -1,5 +1,6 @@
 
 import requests
+from django.core.cache import cache
 
 
 def get_city_coordinates(city):
@@ -160,7 +161,12 @@ def get_air_quality(latitude, longitude):
 
 def get_weather_bundle(latitude, longitude):
     """Fetch current, daily and hourly weather in one API request."""
+    cache_key = f"weather_bundle_{latitude:.2f}_{longitude:.2f}"
 
+    cached_data = cache.get(cache_key)
+
+    if cached_data is not None:
+        return cached_data
     url = "https://api.open-meteo.com/v1/forecast"
 
     params = {
@@ -205,5 +211,8 @@ def get_weather_bundle(latitude, longitude):
     response = requests.get(url, params=params, timeout=20)
     response.raise_for_status()
 
-    return response.json()
+    data = response.json()
 
+    cache.set(cache_key, data, timeout=600)
+
+    return data
