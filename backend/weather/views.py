@@ -3,6 +3,9 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from datetime import datetime
 import requests
+import logging
+
+logger = logging.getLogger(__name__)
 
 from .services import (
     get_city_coordinates,
@@ -126,8 +129,13 @@ def current_weather(request):
             "air_quality": air_quality_current
         })
 
-    except requests.RequestException:
-        return Response(
-            {"error": "Unable to connect to the weather service."},
-            status=502
-        )
+    except requests.RequestException as e:
+        logger.exception("Weather API request failed: %s", str(e))
+
+    return Response(
+        {
+            "error": "Unable to connect to the weather service.",
+            "details": str(e)
+        },
+        status=502
+    )
