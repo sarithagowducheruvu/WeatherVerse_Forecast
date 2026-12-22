@@ -49,8 +49,8 @@ interface WeatherData {
     weather_code: number[]
     temperature_2m_max: number[]
     temperature_2m_min: number[]
-    sunrise: string[]
-    sunset: string[]
+    sunrise: number[]
+    sunset: number[]
     daylight_duration: number[]
     precipitation_sum?: number[]
     precipitation_probability_max?: number[]
@@ -120,8 +120,28 @@ function formatForecastDay(date: string, index: number) {
   })
 }
 
-function formatSunTime(time: string) {
-  if (!time) return '--'
+function formatSunTime(time: string | number, timezone?: string) {
+  if (time === undefined || time === null || time === '') return '--'
+
+  if (typeof time === 'number') {
+    if (!Number.isFinite(time)) return '--'
+
+    const date = new Date(time * 1000)
+
+    if (Number.isNaN(date.getTime())) return '--'
+
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+        ...(timezone ? { timeZone: timezone } : {}),
+      }).format(date)
+    } catch {
+      return '--'
+    }
+  }
+
   const timePart = time.split('T')[1]?.slice(0, 5)
   if (!timePart) return '--'
 
@@ -1458,12 +1478,13 @@ function useCurrentLocation() {
       weatherCode: current.weather_code,
       aqi: currentWeather.air_quality?.us_aqi,
       uvIndex: currentWeather.air_quality?.uv_index ?? current.uv_index,
-      sunrise: forecast.sunrise?.[0]
-        ? formatSunTime(forecast.sunrise[0])
-        : undefined,
-      sunset: forecast.sunset?.[0]
-        ? formatSunTime(forecast.sunset[0])
-        : undefined,
+      sunrise: forecast.sunrise?.[0] !== undefined
+  ? formatSunTime(forecast.sunrise[0], currentWeather.timezone)
+  : undefined,
+
+sunset: forecast.sunset?.[0] !== undefined
+  ? formatSunTime(forecast.sunset[0], currentWeather.timezone)
+  : undefined,
       daylight:
         forecast.daylight_duration?.[0] !== undefined
           ? formatDaylightDuration(forecast.daylight_duration[0])
@@ -1716,8 +1737,8 @@ function useCurrentLocation() {
     doc.text(`Feels Like: ${convertTemperature(current.apparent_temperature)}°${unit}`, 14, 137)
 
     if (weather.daily_forecast.sunrise?.length > 0) {
-      doc.text(`Sunrise: ${formatSunTime(weather.daily_forecast.sunrise[0])}`, 14, 146)
-      doc.text(`Sunset: ${formatSunTime(weather.daily_forecast.sunset[0])}`, 14, 155)
+      doc.text(`Sunrise: ${formatSunTime(weather.daily_forecast.sunrise[0], weather.timezone)}`, 14, 146)
+      doc.text(`Sunset: ${formatSunTime(weather.daily_forecast.sunset[0], weather.timezone)}`, 14, 155)
       doc.text(`Daylight: ${formatDaylightDuration(weather.daily_forecast.daylight_duration[0])}`, 14, 164)
     }
 
@@ -2173,13 +2194,13 @@ function useCurrentLocation() {
                 <article className="sun-time-card">
                   <span className="sun-time-icon">🌅</span>
                   <p>Sunrise</p>
-                  <h3>{formatSunTime(weather.daily_forecast.sunrise[0])}</h3>
+                  <h3>{formatSunTime(weather.daily_forecast.sunrise[0], weather.timezone)}</h3>
                   <small>Today's sunrise</small>
                 </article>
                 <article className="sun-time-card">
                   <span className="sun-time-icon">🌇</span>
                   <p>Sunset</p>
-                  <h3>{formatSunTime(weather.daily_forecast.sunset[0])}</h3>
+                  <h3>{formatSunTime(weather.daily_forecast.sunset[0], weather.timezone)}</h3>
                   <small>Today's sunset</small>
                 </article>
                 <article className="sun-time-card">
