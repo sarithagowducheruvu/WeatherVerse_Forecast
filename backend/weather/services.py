@@ -178,8 +178,9 @@ def get_air_quality(latitude, longitude):
     return data
 
 
+
 def get_weather_bundle(latitude, longitude):
-    """Fetch weather data from Visual Crossing API."""
+    """Fetch and format weather data from Visual Crossing API."""
 
     api_key = os.getenv("VISUAL_CROSSING_API_KEY")
 
@@ -246,6 +247,7 @@ def get_weather_bundle(latitude, longitude):
         if not current or not days:
             raise ValueError("Incomplete weather data received.")
 
+        # Current weather
         current_weather = {
             "temperature_2m": current.get("temp"),
             "relative_humidity_2m": current.get("humidity"),
@@ -256,9 +258,20 @@ def get_weather_bundle(latitude, longitude):
             "wind_speed_10m": current.get("windspeed")
         }
 
-        daily_forecast = []
+        # Daily forecast: arrays expected by React
+        daily_forecast = {
+            "time": [],
+            "weather_code": [],
+            "temperature_2m_max": [],
+            "temperature_2m_min": [],
+            "sunrise": [],
+            "sunset": [],
+            "daylight_duration": [],
+            "precipitation_sum": [],
+            "precipitation_probability_max": []
+        }
 
-        for day in days:
+        for day in days[:7]:
             sunrise = day.get("sunrise")
             sunset = day.get("sunset")
 
@@ -274,40 +287,62 @@ def get_weather_bundle(latitude, longitude):
                     sunset_time - sunrise_time
                 ).total_seconds()
 
-            daily_forecast.append({
-                "time": day.get("datetime"),
-                "weather_code": convert_weather_code(day.get("icon")),
-                "temperature_2m_max": day.get("tempmax"),
-                "temperature_2m_min": day.get("tempmin"),
-                "sunrise": day.get("sunriseEpoch"),
-                "sunset": day.get("sunsetEpoch"),
-                "daylight_duration": daylight_duration,
-                "precipitation_sum": day.get("precip"),
-                "precipitation_probability_max": day.get("precipprob")
-            })
+            daily_forecast["time"].append(day.get("datetime"))
+            daily_forecast["weather_code"].append(
+                convert_weather_code(day.get("icon"))
+            )
+            daily_forecast["temperature_2m_max"].append(day.get("tempmax"))
+            daily_forecast["temperature_2m_min"].append(day.get("tempmin"))
+            daily_forecast["sunrise"].append(day.get("sunriseEpoch"))
+            daily_forecast["sunset"].append(day.get("sunsetEpoch"))
+            daily_forecast["daylight_duration"].append(daylight_duration)
+            daily_forecast["precipitation_sum"].append(day.get("precip"))
+            daily_forecast["precipitation_probability_max"].append(
+                day.get("precipprob")
+            )
 
-        hourly_forecast = []
+        # Hourly forecast: arrays expected by React
+        hourly_forecast = {
+            "time": [],
+            "temperature_2m": [],
+            "relative_humidity_2m": [],
+            "precipitation_probability": [],
+            "precipitation": [],
+            "weather_code": [],
+            "wind_speed_10m": []
+        }
 
         for day in days:
             for hour in day.get("hours", []):
-                hourly_forecast.append({
-                    "time": (
-                        f"{day.get('datetime')}T"
-                        f"{hour.get('datetime')}"
-                    ),
-                    "temperature_2m": hour.get("temp"),
-                    "relative_humidity_2m": hour.get("humidity"),
-                    "precipitation_probability": hour.get("precipprob"),
-                    "precipitation": hour.get("precip"),
-                    "weather_code": convert_weather_code(hour.get("icon")),
-                    "wind_speed_10m": hour.get("windspeed")
-                })
+                if len(hourly_forecast["time"]) >= 24:
+                    break
+
+                hourly_forecast["time"].append(
+                    f"{day.get('datetime')}T{hour.get('datetime')}"
+                )
+                hourly_forecast["temperature_2m"].append(hour.get("temp"))
+                hourly_forecast["relative_humidity_2m"].append(
+                    hour.get("humidity")
+                )
+                hourly_forecast["precipitation_probability"].append(
+                    hour.get("precipprob")
+                )
+                hourly_forecast["precipitation"].append(hour.get("precip"))
+                hourly_forecast["weather_code"].append(
+                    convert_weather_code(hour.get("icon"))
+                )
+                hourly_forecast["wind_speed_10m"].append(
+                    hour.get("windspeed")
+                )
+
+            if len(hourly_forecast["time"]) >= 24:
+                break
 
         weather_data = {
             "timezone": data.get("timezone"),
             "current": current_weather,
             "daily": daily_forecast,
-            "hourly": hourly_forecast[:24]
+            "hourly": hourly_forecast
         }
 
         cache.set(cache_key, weather_data, 600)
