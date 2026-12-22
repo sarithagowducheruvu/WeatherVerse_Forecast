@@ -1,4 +1,4 @@
-
+import os
 import requests
 from django.core.cache import cache
 
@@ -179,48 +179,136 @@ def get_air_quality(latitude, longitude):
 
 
 def get_weather_bundle(latitude, longitude):
-    """Get current weather, daily forecast and hourly forecast."""
+    """Fetch weather data from Visual Crossing API."""
+
+    api_key = os.getenv("VISUAL_CROSSING_API_KEY")
+
+    if not api_key:
+        raise RuntimeError("Visual Crossing API key is not configured.")
+
     lat = round(latitude, 3)
     lon = round(longitude, 3)
 
-    cache_key = f"weather_{lat}_{lon}"
-    stale_key = f"weather_stale_{lat}_{lon}"
+    cache_key = f"vc_weather_{lat}_{lon}"
+    stale_key = f"vc_weather_stale_{lat}_{lon}"
 
     cached_data = cache.get(cache_key)
 
     if cached_data is not None:
         return cached_data
 
-    url = "https://api.open-meteo.com/v1/forecast"
+    url = (
+        "https://weather.visualcrossing.com/"
+        "VisualCrossingWebServices/rest/services/timeline/"
+        f"{lat},{lon}"
+    )
 
     params = {
-        "latitude": lat,
-        "longitude": lon,
-        "current": (
-            "temperature_2m,relative_humidity_2m,"
-            "apparent_temperature,is_day,precipitation,"
-            "weather_code,wind_speed_10m"
-        ),
-        "daily": (
-            "weather_code,temperature_2m_max,temperature_2m_min,"
-            "sunrise,sunset,daylight_duration,precipitation_sum,"
-            "precipitation_probability_max"
-        ),
-        "hourly": (
-            "temperature_2m,relative_humidity_2m,"
-            "precipitation_probability,precipitation,"
-            "weather_code,wind_speed_10m"
-        ),
-        "forecast_days": 7,
-        "forecast_hours": 24,
-        "timezone": "auto"
+        "unitGroup": "metric",
+        "include": "current,days,hours",
+        "key": api_key,
+        "contentType": "json"
     }
 
+    def convert_weather_code(icon):
+        icon = (icon or "").lower()
+
+        if "thunder" in icon:
+            return 95
+        if "snow" in icon:
+            return 71
+        if "rain" in icon or "showers" in icon:
+            return 61
+        if "fog" in icon:
+            return 45
+        if "cloudy" in icon:
+            return 3
+        if "partly-cloudy" in icon:
+            return 2
+        if "clear" in icon:
+            return 0
+
+        return 0
+
     try:
-        response = requests.get(url, params=params, timeout=20)
+        response = requests.get(
+            url,
+            params=params,
+            timeout=25
+        )
         response.raise_for_status()
 
-        weather_data = response.json()
+        data = response.json()
+
+        current = data.get("currentConditions", {})
+        days = data.get("days", [])
+
+        if not current or not days:
+            raise ValueError("Incomplete weather data received.")
+
+        current_weather = {
+            "temperature_2m": current.get("temp"),
+            "relative_humidity_2m": current.get("humidity"),
+            "apparent_temperature": current.get("feelslike"),
+            "is_day": 0 if "night" in current.get("icon", "") else 1,
+            "precipitation": current.get("precip"),
+            "weather_code": convert_weather_code(current.get("icon")),
+            "wind_speed_10m": current.get("windspeed")
+        }
+
+        daily_forecast = []
+
+        for day in days:
+            sunrise = day.get("sunrise")
+            sunset = day.get("sunset")
+
+            daylight_duration = None
+
+            if sunrise and sunset:
+                from datetime import datetime
+
+                sunrise_time = datetime.strptime(sunrise, "%H:%M:%S")
+                sunset_time = datetime.strptime(sunset, "%H:%M:%S")
+
+                daylight_duration = (
+                    sunset_time - sunrise_time
+                ).total_seconds()
+
+            daily_forecast.append({
+                "time": day.get("datetime"),
+                "weather_code": convert_weather_code(day.get("icon")),
+                "temperature_2m_max": day.get("tempmax"),
+                "temperature_2m_min": day.get("tempmin"),
+                "sunrise": day.get("sunriseEpoch"),
+                "sunset": day.get("sunsetEpoch"),
+                "daylight_duration": daylight_duration,
+                "precipitation_sum": day.get("precip"),
+                "precipitation_probability_max": day.get("precipprob")
+            })
+
+        hourly_forecast = []
+
+        for day in days:
+            for hour in day.get("hours", []):
+                hourly_forecast.append({
+                    "time": (
+                        f"{day.get('datetime')}T"
+                        f"{hour.get('datetime')}"
+                    ),
+                    "temperature_2m": hour.get("temp"),
+                    "relative_humidity_2m": hour.get("humidity"),
+                    "precipitation_probability": hour.get("precipprob"),
+                    "precipitation": hour.get("precip"),
+                    "weather_code": convert_weather_code(hour.get("icon")),
+                    "wind_speed_10m": hour.get("windspeed")
+                })
+
+        weather_data = {
+            "timezone": data.get("timezone"),
+            "current": current_weather,
+            "daily": daily_forecast,
+            "hourly": hourly_forecast[:24]
+        }
 
         cache.set(cache_key, weather_data, 600)
         cache.set(stale_key, weather_data, 21600)
