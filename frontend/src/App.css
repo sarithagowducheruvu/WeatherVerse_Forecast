@@ -1974,8 +1974,8 @@ html, body, #root {
   margin: 0;
   padding: 18px clamp(18px, 2vw, 36px) 0;
   background-image:
-    linear-gradient(180deg, rgba(10, 22, 100, .10) 0%, rgba(15, 20, 93, .20) 58%, rgba(10, 16, 65, .48) 100%),
-    url('/weatherverse-sunset-background.png') !important;
+  linear-gradient(180deg, rgba(10, 22, 100, .10) 0%, rgba(15, 20, 93, .20) 58%, rgba(10, 16, 65, .48) 100%),
+  url('/weatherverse-sunset-background.png') !important;
   background-size: cover !important;
   background-position: center center !important;
   background-repeat: no-repeat !important;
